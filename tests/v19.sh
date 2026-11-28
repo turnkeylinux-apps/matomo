@@ -4,6 +4,7 @@ umask 077
 
 result=${TKL_TEST_RESULT:?TKL_TEST_RESULT is required}
 app_password=${TKL_TEST_APP_PASS:?TKL_TEST_APP_PASS is required}
+app_email=${TKL_TEST_APP_EMAIL:-admin@example.invalid}
 base=https://localhost
 cookies=/tmp/tkl-matomo-cookies.$$
 page=/tmp/tkl-matomo-page.$$
@@ -25,7 +26,7 @@ systemctl --quiet is-active apache2.service mariadb.service postfix.service \
 systemctl --quiet is-enabled apache2.service mariadb.service postfix.service
 apache2ctl -t
 grep -Fxq 'VERSION_CODENAME=trixie' /etc/os-release
-grep -Eq '^turnkey-matomo-19\.0' /etc/turnkey_version
+grep -Eq '^turnkey-matomo-19\.1([.-]|$)' /etc/turnkey_version
 grep -Fq '[40matomo] successfully completed' /var/log/inithooks.log
 
 installed_version=$(runuser -u www-data -- \
@@ -36,12 +37,13 @@ test "$(dpkg-query -W -f='${Status}' matomo)" = 'install ok installed'
 test "$(readlink /usr/share/matomo/index.php)" = public/index.php
 php_version=$(php --version | head -n1)
 [[ $php_version == 'PHP 8.4.'* ]]
+php_modules=$(php -m)
 for module in curl gd intl mbstring mysqli xml zip; do
-    php -m | grep -Fxiq "$module"
+    grep -Fxiq "$module" <<< "$php_modules"
 done
 test "$(mariadb --batch --skip-column-names matomo --execute \
     "SELECT CONCAT(email, '|', superuser_access) FROM matomo_user WHERE login='admin'")" = \
-    'admin@example.invalid|1'
+    "$app_email|1"
 
 # Authenticate with the administrator password supplied to firstboot and
 # require the real reporting dashboard, not just the public landing page.
@@ -70,7 +72,15 @@ session_token=$(sed -n \
     's/.*piwik\.token_auth = "\([^"]*\)";.*/\1/p' "$page" |
     head -n1)
 test -n "$session_token"
-
+# The packaged Debian release omits Morpheus icons used by the visits log.
+# Verify representative dashboard assets are actually served through Apache.
+for icon in flags/xx.png browsers/UNK.png os/UNK.png devices/desktop.png; do
+    status=$(curl --insecure --fail --silent --show-error \
+        --output "$page" --write-out '%{http_code}' \
+        "$base/plugins/Morpheus/icons/dist/$icon")
+    test "$status" = 200
+    test "$(head -c 8 "$page" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a
+done
 # Submit an identity-defining analytics event through Matomo's tracker, run
 # the scheduled archiver as its configured user, and require the resulting
 # page title through Matomo's authenticated Reporting API.

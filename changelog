@@ -1,3 +1,10 @@
+turnkey-matomo-19.1 (1) turnkey; urgency=low
+
+  * Restore Matomo's visitor, browser and device icons omitted from the
+    Debian package using the matching official Matomo release assets.
+
+ -- Liraz Siri <liraz@liraz.org>  Sat, 28 Nov 2026 04:50:00 +0000
+
 turnkey-matomo-19.0.3 (1) turnkey; urgency=medium
 
   * Highlights:

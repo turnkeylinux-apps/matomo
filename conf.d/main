@@ -11,6 +11,24 @@ ADMIN_MAIL=admin@example.com
 WEBROOT=/usr/share/matomo
 GEOIP2_RUNTIME=/usr/local/share/matomo-geoip2
 
+# Debian's Matomo 5.3.1 package omits the upstream Morpheus icon assets.
+# This hash identifies the matching release archive verified with Matomo's
+# release signing key F529A27008477483777FC23D63BB30D0E5D2C749.
+MATOMO_ICONS_VERSION=5.3.1
+MATOMO_ICONS_SHA256=ca71b9336d584331a1208d7d92626fd32e4bdc722811d7f7d1d640fa749cb980
+MATOMO_PACKAGE_VERSION=$(dpkg-query -W -f='${Version}' matomo)
+test "${MATOMO_PACKAGE_VERSION%%+dfsg-*}" = "$MATOMO_ICONS_VERSION"
+MATOMO_ARCHIVE=$(mktemp)
+curl --fail --silent --show-error --location \
+    "https://builds.matomo.org/matomo-${MATOMO_ICONS_VERSION}.tar.gz" \
+    --output "$MATOMO_ARCHIVE"
+echo "$MATOMO_ICONS_SHA256  $MATOMO_ARCHIVE" | sha256sum --check --status
+tar -xzf "$MATOMO_ARCHIVE" --no-same-owner --no-same-permissions \
+    -C "$WEBROOT/plugins/Morpheus/icons" --strip-components=4 \
+    matomo/plugins/Morpheus/icons/README.md matomo/plugins/Morpheus/icons/dist
+tar -xOzf "$MATOMO_ARCHIVE" matomo/LICENSE > "$WEBROOT/plugins/Morpheus/icons/LICENSE"
+rm -f "$MATOMO_ARCHIVE"
+
 # Debian serves Matomo from public/, but Matomo's asynchronous CLI archiver
 # still loads the upstream root entry point when it processes queued reports.
 if [ ! -e "$WEBROOT/index.php" ]; then
